@@ -1,0 +1,8 @@
+{
+  "name": "Remix CCTV Progress Marker",
+  "description": "Aplikasi online untuk menandai progres instalasi titik CCTV dan jalur kabel pada gambar layout dengan penyimpanan otomatis di Google Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

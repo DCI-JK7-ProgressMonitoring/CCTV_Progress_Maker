@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CCTV Progress Marker</title>
+<style>
+:root{--bg:#f5f6f8;--surface:#fff;--text:#1b1f24;--text-muted:#5f6b7a;--border:#d9dee5;--accent:#1f6feb;--accent-fg:#fff;--radius:6px;--font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:13px/1.4 var(--font);color:var(--text);background:var(--bg)}
+#app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;gap:6px;align-items:center;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap}
+header h1{font-size:14px;margin:0 8px 0 0;white-space:nowrap}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--border);background:var(--surface);border-radius:var(--radius);padding:5px 10px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.active{background:#e8f0fe;border-color:var(--accent);color:var(--accent);font-weight:600}
+.sep{width:1px;height:22px;background:var(--border);margin:0 4px}
+.brush{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap}
+.brush button{display:inline-flex;gap:6px;align-items:center}
+.sw{display:inline-block;width:14px;height:14px;border-radius:7px;border:1px solid rgba(0,0,0,.35);flex:none}
+main{display:grid;grid-template-columns:1fr 340px;min-height:0}
+#viewport{position:relative;overflow:hidden;background:#7d838b;touch-action:none}
+#viewport.pan{cursor:grabbing}
+#viewCv{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage img{display:block;user-select:none;-webkit-user-drag:none;pointer-events:none;background:#fff}
+#overlay{position:absolute;left:0;top:0;overflow:visible}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;text-align:center;padding:20px}
+#empty p{margin:0;max-width:440px}
+#statusbar{position:absolute;left:8px;bottom:8px;background:rgba(255,255,255,.92);border:1px solid var(--border);border-radius:var(--radius);padding:3px 8px;font-size:12px;color:var(--text-muted)}
+#zoombar{position:absolute;right:8px;bottom:8px;display:flex;gap:4px}
+aside{background:var(--surface);border-left:1px solid var(--border);overflow:auto}
+section{padding:10px 12px;border-bottom:1px solid var(--border)}
+section h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin:0 0 8px}
+.row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.row label{min-width:90px;color:var(--text-muted)}
+.row input[type=text],.row input[type=number],.row select,.row textarea{flex:1;min-width:0;border:1px solid var(--border);border-radius:var(--radius);padding:4px 6px;background:#fff}
+.stat input{width:100%;min-width:0;padding:2px 3px;text-align:right}
+.stat{display:grid;grid-template-columns:12px 1fr 50px 50px 30px 44px;gap:4px;align-items:center;margin-bottom:4px}
+.stat.hdr{font-size:11px;color:var(--text-muted);margin-bottom:4px}
+.stat .n{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.stat .pct{font-family:var(--mono);color:var(--text-muted);text-align:right}
+.bar{height:8px;border-radius:4px;background:#eceff3;overflow:hidden;display:flex;margin:8px 0 4px}
+.bar span{height:100%}
+.muted{color:var(--text-muted)}
+.small{font-size:12px}
+#gallery{max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius)}
+#gallery .g{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid #f0f2f5;cursor:pointer}
+#gallery .g:hover{background:#f6f8fb}#gallery .g.cur{background:#e8f0fe}
+#gallery .g .nm{flex:1;min-width:0}#gallery .g .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#gallery .g button{padding:2px 6px;font-size:12px}
+#list{max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius)}
+#list .it{display:flex;gap:6px;align-items:center;padding:3px 6px;border-bottom:1px solid #f0f2f5;cursor:pointer}
+#list .it:hover{background:#f6f8fb}
+#list .it.sel{background:#e8f0fe}
+#list .it .lb{flex:1;font-family:var(--mono)}
+#list select{border:1px solid var(--border);border-radius:4px;padding:1px 2px;font-size:12px}
+dialog{border:1px solid var(--border);border-radius:8px;padding:16px;width:min(520px,94vw)}
+dialog h3{margin:0 0 12px;font-size:15px}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;color:#fff;font-size:15px;z-index:9}
+#busy.on{display:flex}
+.hint{font-size:12px;color:var(--text-muted);margin-top:4px}
+.err{color:#b42318}
+footer{padding:10px 12px;font-size:12px;color:var(--text-muted)}
+footer a{color:var(--text-muted)}
+@media (max-width:860px){main{grid-template-columns:1fr;grid-template-rows:1fr 45%}aside{border-left:0;border-top:1px solid var(--border)}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>CCTV Progress Marker</h1>
+  <button id="btnOpenImg" title="Buka gambar layout (JPG/PNG/PDF)">Buka layout</button>
+  <button id="btnOpenProj" title="Buka file proyek (.json)">Buka proyek</button>
+  <button id="btnDetect" title="Deteksi titik CCTV berwarna di gambar secara otomatis (OCR label)">Deteksi otomatis</button>
+  <button id="btnSaveProj" title="Simpan proyek (titik + gambar) ke file .json">Simpan proyek</button>
+  <span class="sep"></span>
+  <button class="tool" data-tool="status" title="Klik titik/jalur kabel untuk memberi status (S)">Beri status</button>
+  <span class="brush" id="brush"></span>
+  <span class="sep"></span>
+  <button class="tool" data-tool="select" title="Pilih, geser, dan edit titik (V)">Pilih / geser</button>
+  <button class="tool" data-tool="add" title="Klik di gambar untuk menambah titik CCTV (A)">Tambah titik</button>
+  <button class="tool" data-tool="cable" title="Klik beberapa kali untuk menggambar jalur kabel, klik ganda / Enter untuk selesai (K)">Jalur kabel</button>
+  <button class="tool" data-tool="delete" title="Klik titik/jalur untuk menghapus (D)">Hapus</button>
+  <span class="sep"></span>
+  <button id="btnUndo" title="Batalkan (Ctrl+Z)">Undo</button>
+  <button id="btnRedo" title="Ulangi (Ctrl+Y)">Redo</button>
+  <span class="sep"></span>
+  <button id="btnCsv" title="Export daftar titik ke CSV (Excel)">Export Excel</button>
+  <button id="btnExport" class="primary" title="Export gambar JPG resolusi tinggi">Export JPG 600 DPI</button>
+</header>
+<main>
+  <div id="viewport">
+    <canvas id="viewCv"></canvas><div id="stage"><img id="baseImg" alt=""><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div id="empty">
+      <p><b>Belum ada layout.</b> Klik <b>Buka layout</b> untuk memuat gambar (JPG/PNG) atau PDF, atau buka file proyek yang sudah disimpan.</p>
+      <p class="small">Atau drag &amp; drop file ke sini.</p>
+      <button id="btnDemo">Muat contoh: Layout CCTV Level 1 Zona IDF D</button>
+    </div>
+    <div id="statusbar">-</div>
+    <div id="zoombar"><button id="zOut" title="Perkecil (-)">−</button><button id="zFit" title="Tampilkan seluruh gambar (0)">Fit</button><button id="zIn" title="Perbesar (+)">+</button></div>
+  </div>
+  <aside>
+    <section>
+      <h2>Daftar gambar</h2>
+      <div id="gallery"></div>
+      <div class="hint">Semua gambar tersimpan otomatis di browser ini. Klik untuk pindah gambar. <b>Buka layout</b> untuk menambah gambar baru.</div>
+    </section>
+    <section>
+      <h2>Rekap progres</h2>
+      <div id="stats"></div>
+    </section>
+    <section id="selSec">
+      <h2>Item terpilih</h2>
+      <div id="selBox" class="muted small">Belum ada. Gunakan <b>Pilih / geser</b> lalu klik titik atau jalur kabel.</div>
+    </section>
+    <section>
+      <h2>Daftar titik CCTV</h2>
+      <div class="row"><input type="text" id="q" placeholder="Cari label, mis. D-12"><select id="fStatus"><option value="">Semua</option></select></div>
+      <div id="list"></div>
+      <div class="row" style="margin-top:8px"><span class="muted small">Ubah semua yang tampil ke:</span><select id="bulk"><option value="">–</option></select></div>
+    </section>
+    <section>
+      <h2>Pengaturan tampilan</h2>
+      <div class="row"><label>Judul rekap</label><input type="text" id="setTitle"></div>
+      <div class="row"><label>Prefix label</label><input type="text" id="setPrefix" style="max-width:70px"><span class="muted small">untuk titik baru</span></div>
+      <div class="row"><label>Ukuran ID kamera</label><input type="range" id="setH" style="flex:1"><input type="number" id="setHn" style="max-width:64px"></div>
+      <div class="row"><label>Besar nomor</label><input type="range" id="setFont" min="40" max="80" step="1" style="flex:1"><span class="muted small" id="setFontV" style="min-width:36px"></span></div>
+      <div class="hint" style="margin-bottom:8px">Nomor ID otomatis menyesuaikan ukuran penanda. Shortcut: <b>[</b> perkecil, <b>]</b> perbesar.</div>
+      <div class="row"><label>Tebal kabel</label><input type="number" id="setCable" min="2" step="2"><span class="muted small">px</span></div>
+      <div class="row"><label>Teks biru</label><input type="text" id="lgBiru"></div>
+      <div class="row"><label>Teks ungu</label><input type="text" id="lgUngu"></div>
+      <div class="row"><label>Teks oranye</label><input type="text" id="lgOranye"></div>
+      <div class="row"><label>Teks hijau</label><input type="text" id="lgHijau"></div>
+      <div class="row"><label>Teks kuning</label><input type="text" id="lgKuning"></div>
+      <div class="row"><label>Teks merah</label><input type="text" id="lgMerah"></div>
+      <div class="row"><label>Kotak rekap</label><select id="setSummary"><option value="1">Tampilkan</option><option value="0">Sembunyikan</option></select></div>
+      <div class="row"><label>Ukuran rekap</label><input type="range" id="setSumScale" min="0.3" max="4" step="0.05" style="flex:1"><span class="muted small" id="setSumScaleV" style="min-width:36px"></span></div>
+      <div class="row"><label>Posisi rekap</label><span style="display:flex;gap:4px;flex-wrap:wrap"><button class="sumPos" data-pos="tl" title="Kiri atas">↖ Kiri atas</button><button class="sumPos" data-pos="tr" title="Kanan atas">↗ Kanan atas</button><button class="sumPos" data-pos="bl" title="Kiri bawah">↙ Kiri bawah</button><button class="sumPos" data-pos="br" title="Kanan bawah">↘ Kanan bawah</button></span></div>
+      <div class="hint">Kotak rekap bisa langsung <b>diklik-tahan lalu digeser</b> ke area kosong di gambar (di mode apa saja kecuali Jalur kabel).</div>
+    </section>
+    <footer>Data tersimpan otomatis di browser ini. Simpan proyek ke file untuk backup / pindah komputer. · <a href="https://app.devin.ai/sessions/8852add8e84a4c4b88a3dbbb2d018060" target="_blank" rel="noopener">Minta perubahan</a></footer>
+  </aside>
+</main>
+</div>
+
+<dialog id="dlgExport">
+  <h3>Export JPG</h3>
+  <div class="row"><label>Ukuran</label><select id="exSize"></select></div>
+  <div class="row"><label>DPI</label><input type="number" id="exDpi" min="150" step="50" value="600"></div>
+  <div class="row"><label>Kualitas JPG</label><input type="number" id="exQ" min="80" max="100" value="95"><span class="muted small">%</span></div>
+  <div class="row"><label>Nama file</label><input type="text" id="exName"></div>
+  <div id="exInfo" class="hint"></div>
+  <div class="actions"><button id="exCancel">Batal</button><button id="exGo" class="primary">Export</button></div>
+</dialog>
+
+<dialog id="dlgPdf">
+  <h3>Buka PDF</h3>
+  <div class="row"><label>Halaman</label><input type="number" id="pdfPage" min="1" value="1"><span class="muted small" id="pdfPages"></span></div>
+  <div class="row"><label>Resolusi</label><input type="number" id="pdfDpi" min="150" step="50" value="600"><span class="muted small">DPI</span></div>
+  <div class="hint">PDF dari CAD (vektor) akan dirender tajam pada DPI ini. Butuh koneksi internet untuk memuat pembaca PDF.</div>
+  <div class="actions"><button id="pdfCancel">Batal</button><button id="pdfGo" class="primary">Buka</button></div>
+</dialog>
+
+<div id="busy"><span id="busyText">Memproses…</span></div>
+<input type="file" id="fileImg" accept="image/*,.pdf,application/pdf" hidden>
+<input type="file" id="fileProj" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+const STATUSES=['biru','ungu','oranye','hijau','kuning','merah'];
+const KEYS={'1':'hijau','2':'kuning','3':'merah','4':'ungu','5':'biru','6':'oranye'};
+const DEFLEG={biru:'Kamera Terpasang',ungu:'Bracket Terpasang',oranye:'Holesaw Trunking',hijau:'Done Piping & Pulling Cable',kuning:'Done Piping',merah:'Not Progress'};
+const SCOL={biru:'#1e88e5',ungu:'#8e24aa',oranye:'#ff8000',hijau:'#33e133',kuning:'#e3f000',merah:'#ee1256'};
+const STXT={biru:'#fff',ungu:'#fff',oranye:'#000',hijau:'#000',kuning:'#000',merah:'#fff'};
+const SNAME={biru:'BIRU',ungu:'UNGU',oranye:'ORANYE',hijau:'HIJAU',kuning:'KUNING',merah:'MERAH'};
+const FONT='Arial, Helvetica, "Liberation Sans", sans-serif';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function defaultProject(){return{version:1,title:'REKAP PROGRESS CCTV',imageName:'',imageW:0,imageH:0,prefix:'D-',
+  marker:{h:160,font:100},cableWidth:24,
+  legend:Object.assign({},DEFLEG),
+  summary:{show:true,x:0,y:0,scale:1},manual:{},points:[],cables:[]};}
+
+function mergeProject(d){
+  const base=defaultProject();
+  const np=Object.assign({},base,d);
+  np.marker=Object.assign({},base.marker,d.marker||{});
+  np.legend=normLegend(d.legend);
+  np.summary=Object.assign({},base.summary,d.summary||{});
+  np.manual=Object.assign({},d.manual||{});
+  np.points=Array.isArray(d.points)?d.points:[];
+  np.cables=Array.isArray(d.cables)?d.cables:[];
+  return np;
+}
+
+let P=defaultProject();
+let imgBlob=null, imgURL=null;
+let view={z:1,tx:0,ty:0};
+let tool='status', brush='hijau', sel=null, draft=null, hover=null;
+let undoStack=[], redoStack=[];
+
+/* ---------- storage (IndexedDB) ---------- */
+const DB={db:null,
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open('cctv-progress',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+  get(k){return new Promise((res,rej)=>{const t=this.db.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})},
+  set(k,v){return new Promise((res,rej)=>{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
+  del(k){return new Promise((res,rej)=>{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}};
+let curId=null,gIndex=[];
+let saveTimer=null;
+function autosave(){clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,400)}
+function sheetName(){return P.sheetName||(P.imageName||'Gambar').replace(/\.[^.]+$/,'')}
+async function saveNow(){clearTimeout(saveTimer);saveTimer=null;if(!DB.db||!P.imageW)return;if(!curId)curId=uid();
+  const c=counts(),n=P.points.length,e={id:curId,name:sheetName(),n,cam:n?c.biru/n:0,t:Date.now()};
+  const i=gIndex.findIndex(x=>x.id===curId);if(i<0)gIndex.push(e);else gIndex[i]=e;
+  try{await DB.set('proj:'+curId,JSON.stringify(P));await DB.set('index',gIndex);await DB.set('current',curId)}catch(err){console.error(err)}renderGallery()}
+async function startNewEntry(){if(saveTimer)await saveNow();curId=uid()}
+function renderGallery(){const g=$('#gallery');if(!g)return;if(!gIndex.length){g.innerHTML='<div class="muted small" style="padding:8px">Belum ada gambar.</div>';return}
+  g.innerHTML=gIndex.map(e=>`<div class="g${e.id===curId?' cur':''}" data-id="${e.id}"><span class="nm"><b title="${esc(e.name)}">${esc(e.name)}</b><span class="muted small">${e.n} titik · kamera ${(e.cam*100).toFixed(0)}% · ${new Date(e.t).toLocaleDateString('id-ID',{day:'numeric',month:'short'})}</span></span><button data-act="ren" title="Ganti nama">✎</button><button data-act="del" title="Hapus dari daftar">🗑</button></div>`).join('')}
+async function loadEntry(id){if(saveTimer)await saveNow();busy('Memuat gambar…');
+  try{const [proj,img]=await Promise.all([DB.get('proj:'+id),DB.get('img:'+id)]);if(!proj||!img)throw new Error('Data gambar tidak ditemukan');
+    const d=JSON.parse(proj);curId=id;P=mergeProject(d);await setImage(img,d.imageName,true,true,true);
+    undoStack=[];redoStack=[];sel=null;fit();changed()}
+  catch(e){alert('Gagal memuat: '+e.message)}finally{busy(false)}}
+function resetEmpty(){curId=null;P=Object.assign(defaultProject(),{title:P.title,prefix:P.prefix,legend:P.legend});levels=null;$('#baseImg').removeAttribute('src');
+  $('#empty').style.display='';undoStack=[];redoStack=[];sel=null;drawView();changed();DB.del('current').catch(()=>{})}
+async function askNewOrReplace(){if(!P.imageW){await startNewEntry();return false}
+  if(confirm('Tambahkan sebagai GAMBAR BARU di Daftar gambar?\n\nOK = gambar baru (gambar sekarang tetap tersimpan)\nBatal = ganti layout gambar ini, titik dipertahankan')){await startNewEntry();return false}return true}
+
+/* ---------- history ---------- */
+function commit(){undoStack.push(JSON.stringify(P));if(undoStack.length>200)undoStack.shift();redoStack=[]}
+function undo(){if(!undoStack.length)return;redoStack.push(JSON.stringify(P));P=mergeProject(JSON.parse(undoStack.pop()));sel=null;changed()}
+function redo(){if(!redoStack.length)return;undoStack.push(JSON.stringify(P));P=mergeProject(JSON.parse(redoStack.pop()));sel=null;changed()}
+
+/* ---------- geometry helpers ---------- */
+const mctx=document.createElement('canvas').getContext('2d');
+function textW(t,size){mctx.font=`bold ${size}px ${FONT}`;return mctx.measureText(t).width}
+function markerBox(p){const h=P.marker.h,f=P.marker.font;const w=Math.max(h*1.5,textW(p.label,f)+h*0.45);return{w,h}}
+function uid(){return Math.random().toString(36).slice(2,9)}
+function counts(){const c={biru:0,ungu:0,oranye:0,hijau:0,kuning:0,merah:0};P.points.forEach(p=>{if(c[p.status]!==undefined)c[p.status]++});return c}
+function cumCounts(c=counts()){
+  const biru=c.biru;
+  const ungu=biru+c.ungu;
+  const oranye=ungu+c.oranye;
+  const hijau=oranye+c.hijau;
+  const kuning=hijau+c.kuning;
+  return{biru,ungu,oranye,hijau,kuning,merah:c.merah};
+}
+/* angka rekap: isian manual (P.manual) menggantikan hitungan otomatis */
+function rowVals(k,c=counts(),cum=cumCounts(c)){
+  const m=(P.manual||{})[k]||{},n=P.points.length,isM=k==='merah';
+  const target=m.t??n,auto=isM?c.merah:cum[k],done=Math.max(0,auto+(m.a||0));
+  return{target,done,rem:isM?done:Math.max(0,target-done),pct:target?done/target*100:0,manual:m.t!=null||!!m.a}}
+function setManual(k,f,v){commit();const m=Object.assign({},P.manual[k]);
+  const c=counts(),auto=k==='merah'?c.merah:cumCounts(c)[k],empty=String(v).trim()==='',num=Math.max(0,Math.round(+v)||0);
+  delete m.d;
+  if(f==='d'){if(empty||num===auto)delete m.a;else m.a=num-auto}
+  else if(empty)delete m.t;else m.t=num;
+  P.manual=Object.assign({},P.manual,{[k]:m});changed()}
+function nextLabel(){let max=0;const re=new RegExp('^'+P.prefix.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\d+)$');let pad=2;
+  P.points.forEach(p=>{const m=p.label.match(re);if(m){max=Math.max(max,+m[1]);pad=Math.max(pad,m[1].length)}});
+  return P.prefix+String(max+1).padStart(pad,'0')}
+function today(){const d=new Date();return d.toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'})}
+
+/* ---------- SVG overlay (used for screen AND export) ---------- */
+function pc(a,n){return (n?a/n*100:0).toFixed(1)+'%'}
+function summaryBox(){const u=P.marker.h*P.summary.scale;const c=counts(),cum=cumCounts(c),n=P.points.length||1;
+  mctx.font=`${u*0.48}px ${FONT}`;
+  const maxLegW=Math.max(...STATUSES.map(k=>mctx.measureText(': '+P.legend[k]).width),u*9.5);
+  mctx.font=`${u*0.408}px ${FONT}`;
+  const subW=mctx.measureText(`Update: ${today()} · Total ${P.points.length} titik`).width;
+  const W=Math.max(u*18.5,u*4.45+maxLegW+u*6.0,u*0.4+subW+u*6.2);
+  const rowH=u*0.95,H=rowH*(STATUSES.length+3.5);
+  return{u,c,cum,n,W,H,rowH}}
+function overlaySVG(o={}){
+  const W=P.imageW,H=P.imageH,interactive=!!o.interactive;let s='';
+  const cw=P.cableWidth;
+  P.cables.forEach(c=>{const pts=c.pts.map(q=>q.join(',')).join(' ');const isSel=interactive&&sel&&sel.type==='cable'&&sel.id===c.id;
+    if(isSel)s+=`<polyline points="${pts}" fill="none" stroke="#1f6feb" stroke-width="${cw*2.2}" stroke-linecap="round" stroke-linejoin="round" opacity=".45"/>`;
+    s+=`<polyline points="${pts}" fill="none" stroke="#000" stroke-width="${cw*1.35}" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>`;
+    s+=`<polyline points="${pts}" fill="none" stroke="${SCOL[c.status]||'#999'}" stroke-width="${cw}" stroke-linecap="round" stroke-linejoin="round"${c.status==='merah'?` stroke-dasharray="${cw*3} ${cw*1.6}"`:''}/>`;
+    if(interactive)s+=`<polyline data-type="cable" data-id="${c.id}" points="${pts}" fill="none" stroke="transparent" stroke-width="${Math.max(cw*3,12/view.z)}" stroke-linecap="round" style="cursor:pointer"/>`;});
+  if(interactive&&draft&&draft.length){const pts=draft.concat(hover?[hover]:[]).map(q=>q.join(',')).join(' ');
+    s+=`<polyline points="${pts}" fill="none" stroke="${SCOL[brush]}" stroke-width="${cw}" stroke-dasharray="${cw*2} ${cw}" opacity=".9"/>`;
+    draft.forEach(q=>s+=`<circle cx="${q[0]}" cy="${q[1]}" r="${cw}" fill="#1f6feb"/>`);}
+  const f=P.marker.font;
+  P.points.forEach(p=>{const b=markerBox(p);const x=p.x-b.w/2,y=p.y-b.h/2;const isSel=interactive&&sel&&sel.type==='point'&&sel.id===p.id;
+    s+=`<g${interactive?` data-type="point" data-id="${p.id}" style="cursor:pointer"`:''}>`;
+    if(isSel)s+=`<rect x="${x-b.h*.18}" y="${y-b.h*.18}" width="${b.w+b.h*.36}" height="${b.h*1.36}" rx="${b.h*.68}" fill="none" stroke="#1f6feb" stroke-width="${b.h*.12}"/>`;
+    s+=`<rect x="${x}" y="${y}" width="${b.w}" height="${b.h}" rx="${b.h/2}" fill="${SCOL[p.status]||'#999'}" stroke="#222" stroke-width="${b.h*.03}"/>`;
+    s+=`<text x="${p.x}" y="${p.y}" dy=".35em" text-anchor="middle" font-family='${FONT}' font-weight="bold" font-size="${f}" fill="${STXT[p.status]||'#000'}">${esc(p.label)}</text></g>`;});
+  if(P.summary.show&&P.points.length){const{u,c,cum,n,W:bw,H:bh,rowH}=summaryBox();const x=P.summary.x,y=P.summary.y;const fs=u*0.48;
+    let g=`<g${interactive?` data-type="summary" style="cursor:move"`:''}>`;
+    g+=`<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="#fff" stroke="#000" stroke-width="${u*.04}"/>`;
+    g+=`<text x="${x+u*.4}" y="${y+rowH*.95}" font-family='${FONT}' font-weight="bold" font-size="${u*.6}">${esc(P.title)}</text>`;
+    g+=`<text x="${x+u*.4}" y="${y+rowH*1.75}" font-family='${FONT}' font-size="${fs*.85}" fill="#333">Update: ${esc(today())} · Total ${P.points.length} titik</text>`;
+    g+=`<text x="${x+bw-u*3.9}" y="${y+rowH*1.95}" text-anchor="end" font-family='${FONT}' font-weight="bold" font-size="${fs*.76}" fill="#555">Selesai</text>`;
+    g+=`<text x="${x+bw-u*2.0}" y="${y+rowH*1.95}" text-anchor="end" font-family='${FONT}' font-weight="bold" font-size="${fs*.76}" fill="#555">Sisa</text>`;
+    g+=`<text x="${x+bw-u*.4}" y="${y+rowH*1.95}" text-anchor="end" font-family='${FONT}' font-weight="bold" font-size="${fs*.76}" fill="#555">%</text>`;
+    STATUSES.forEach((k,i)=>{const yy=y+rowH*(2.3+i),isM=k==='merah',v=rowVals(k,c,cum),done=isM?'–':(P.manual[k]?.t!=null?v.done+'/'+v.target:v.done),rem=v.rem;
+      g+=`<rect x="${x+u*.4}" y="${yy+rowH*.12}" width="${u*1.3}" height="${rowH*.7}" rx="${rowH*.35}" fill="${SCOL[k]}" stroke="#222" stroke-width="${u*.03}"/>`;
+      g+=`<text x="${x+u*2}" y="${yy+rowH*.62}" font-family='${FONT}' font-weight="bold" font-size="${fs}">${SNAME[k]}</text>`;
+      g+=`<text x="${x+u*4.45}" y="${yy+rowH*.62}" font-family='${FONT}' font-size="${fs}">: ${esc(P.legend[k])}</text>`;
+      g+=`<text x="${x+bw-u*3.9}" y="${yy+rowH*.62}" text-anchor="end" font-family='${FONT}'${isM?' fill="#444"':' font-weight="bold"'} font-size="${fs}">${done}</text>`;
+      g+=`<text x="${x+bw-u*2.0}" y="${yy+rowH*.62}" text-anchor="end" font-family='${FONT}'${isM?' font-weight="bold"':' fill="#444"'} font-size="${fs}">${rem}</text>`;
+      g+=`<text x="${x+bw-u*.4}" y="${yy+rowH*.62}" text-anchor="end" font-family='${FONT}' font-weight="bold" font-size="${fs}">${v.pct.toFixed(0)}%</text>`;});
+    const yb=y+rowH*(STATUSES.length+2.55),bx=x+u*.4,bw2=bw-u*.8,bh2=rowH*.45;let cx=bx;
+    STATUSES.forEach(k=>{const w=bw2*c[k]/n;if(w>0)g+=`<rect x="${cx}" y="${yb}" width="${w}" height="${bh2}" fill="${SCOL[k]}"/>`;cx+=w});
+    g+=`<rect x="${bx}" y="${yb}" width="${bw2}" height="${bh2}" fill="none" stroke="#222" stroke-width="${u*.03}"/>`;
+    g+='</g>';s+=g;}
+  const size=o.outW?`width="${o.outW}" height="${o.outH}"`:`width="${W}" height="${H}"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${size} viewBox="0 0 ${W} ${H}">${s}</svg>`;
+}
+function renderOverlay(){const svg=$('#overlay');svg.setAttribute('width',P.imageW);svg.setAttribute('height',P.imageH);svg.setAttribute('viewBox',`0 0 ${P.imageW} ${P.imageH}`);
+  svg.innerHTML=overlaySVG({interactive:true}).replace(/^<svg[^>]*>|<\/svg>$/g,'')}
+
+/* ---------- side panel ---------- */
+function renderStats(){const c=counts(),cum=cumCounts(c),n=P.points.length;
+  const keep=document.activeElement&&document.activeElement.dataset.man;
+  let h=`<div class="stat hdr"><span></span><span>Tahap</span><span class="n">Target</span><span class="n">Selesai</span><span class="n">Sisa</span><span class="pct">%</span></div>`;
+  STATUSES.forEach(k=>{
+    const isM=k==='merah',v=rowVals(k,c,cum),m=P.manual[k]||{};
+    const inp=(f,auto)=>`<input type="number" min="0" data-man="${k}:${f}" value="${f==='t'?m.t??'':m.a?v.done:''}"${(f==='t'?m.t!=null:m.a)?' style="border:2px solid #ff8000"':''} placeholder="${auto}" title="Kosongkan untuk hitung otomatis">`;
+    h+=`<div class="stat"><span class="sw" style="background:${SCOL[k]}"></span><span><b>${SNAME[k]}</b> <span class="muted">${esc(P.legend[k])}</span></span>${inp('t',n)}${inp('d',isM?c.merah:cum[k])}<span class="n">${isM?'–':v.rem}</span><span class="pct">${v.target?v.pct.toFixed(1)+'%':'-'}</span></div>`;
+  });
+  h+=`<div class="small muted" style="margin:4px 0">Isi Target / Selesai untuk ubah manual. Kosongkan = otomatis.</div>`;
+  if(STATUSES.some(k=>rowVals(k,c,cum).manual))h+=`<button id="manReset" style="margin-bottom:4px">Reset semua ke otomatis</button><div class="small muted">Kotak bergaris oranye = dikoreksi manual, tetap ikut naik/turun saat titik diubah.</div>`;
+  h+=`<div class="bar">${STATUSES.map(k=>`<span style="width:${n?c[k]/n*100:0}%;background:${SCOL[k]}" title="${SNAME[k]}: ${c[k]} titik"></span>`).join('')}</div>`;
+  h+=`<div class="small">Total <b>${n}</b> titik · Selesai semua tahap: <b>${cum.biru}</b> (sisa <b>${n-cum.biru}</b>)</div>`;
+  if(P.cables.length){const cc={biru:0,ungu:0,oranye:0,hijau:0,kuning:0,merah:0};P.cables.forEach(x=>{if(cc[x.status]!==undefined)cc[x.status]++});h+=`<div class="small muted" style="margin-top:4px">Jalur kabel: ${P.cables.length} (biru ${cc.biru}, ungu ${cc.ungu}, oranye ${cc.oranye}, hijau ${cc.hijau}, kuning ${cc.kuning}, merah ${cc.merah})</div>`}
+  $('#stats').innerHTML=h;
+  const rs=$('#manReset');if(rs)rs.onclick=()=>{commit();P.manual={};changed()};
+  document.querySelectorAll('[data-man]').forEach(el=>el.onchange=()=>{const[k,f]=el.dataset.man.split(':'),v=el.value;setTimeout(()=>setManual(k,f,v),0)});
+  if(keep){const el=document.querySelector(`[data-man="${keep}"]`);if(el)el.focus()}}
+function statusOpts(v){return STATUSES.map(k=>`<option value="${k}"${k===v?' selected':''}>${SNAME[k]}</option>`).join('')}
+function sortKey(l){const m=l.match(/^(.*?)(\d+)$/);return m?[m[1],+m[2]]:[l,0]}
+function filtered(){const q=$('#q').value.trim().toLowerCase(),fs=$('#fStatus').value;
+  return P.points.filter(p=>(!q||p.label.toLowerCase().includes(q))&&(!fs||p.status===fs)).sort((a,b)=>{const x=sortKey(a.label),y=sortKey(b.label);return x[0]<y[0]?-1:x[0]>y[0]?1:x[1]-y[1]})}
+function renderList(){const items=filtered();
+  $('#list').innerHTML=items.map(p=>`<div class="it${sel&&sel.id===p.id?' sel':''}" data-id="${p.id}"><span class="sw" style="background:${SCOL[p.status]||'#999'}"></span><span class="lb">${esc(p.label)}</span>${p.note?`<span class="muted small" title="${esc(p.note)}">✎</span>`:''}<select data-id="${p.id}">${statusOpts(p.status)}</select></div>`).join('')||'<div class="muted small" style="padding:6px">Tidak ada titik.</div>'}
+function renderSel(){const b=$('#selBox');if(!sel){b.className='muted small';b.innerHTML='Belum ada. Gunakan <b>Pilih / geser</b> lalu klik titik atau jalur kabel.';return}
+  b.className='';const it=sel.type==='point'?P.points.find(p=>p.id===sel.id):P.cables.find(c=>c.id===sel.id);if(!it){sel=null;return renderSel()}
+  b.innerHTML=`<div class="row"><label>${sel.type==='point'?'Label titik':'Nama jalur'}</label><input type="text" id="sLabel" value="${esc(it.label||'')}"></div>
+  <div class="row"><label>Status</label><select id="sStatus">${statusOpts(it.status)}</select></div>
+  <div class="row"><label>Keterangan</label><input type="text" id="sNote" value="${esc(it.note||'')}" placeholder="opsional"></div>
+  <div class="row"><button id="sDel">Hapus</button><button id="sZoom">Zoom ke sini</button></div>`;
+  $('#sLabel').onchange=e=>{commit();it.label=e.target.value.trim()||it.label;changed()};
+  $('#sStatus').onchange=e=>{commit();it.status=e.target.value;changed()};
+  $('#sNote').onchange=e=>{commit();it.note=e.target.value;changed()};
+  $('#sDel').onclick=()=>deleteItem(sel.type,sel.id);
+  $('#sZoom').onclick=()=>{const c=sel.type==='point'?[it.x,it.y]:it.pts[0];zoomTo(c[0],c[1])}}
+function renderSettings(){P.legend=normLegend(P.legend);$('#setTitle').value=P.title;$('#setPrefix').value=P.prefix;syncSizeUI();$('#setCable').value=P.cableWidth;
+  $('#lgBiru').value=P.legend.biru;$('#lgUngu').value=P.legend.ungu;$('#lgOranye').value=P.legend.oranye;$('#lgHijau').value=P.legend.hijau;$('#lgKuning').value=P.legend.kuning;$('#lgMerah').value=P.legend.merah;$('#setSummary').value=P.summary.show?'1':'0';$('#setSumScale').value=P.summary.scale;$('#setSumScaleV').textContent=Math.round(P.summary.scale*100)+'%'}
+function renderTools(){document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
+  $('#brush').innerHTML=STATUSES.map(k=>`<button data-brush="${k}" class="${brush===k?'active':''}" title="${esc(P.legend[k])}"><span class="sw" style="background:${SCOL[k]}"></span>${SNAME[k]}</button>`).join('');
+  $('#btnUndo').disabled=!undoStack.length;$('#btnRedo').disabled=!redoStack.length;
+  const hints={status:`Klik titik / jalur kabel untuk diberi status ${SNAME[brush]}. Tombol 1 hijau, 2 kuning, 3 merah, 4 ungu, 5 biru, 6 oranye.`,select:'Klik untuk memilih, drag untuk menggeser titik / kotak rekap.',add:'Klik pada gambar untuk menambah titik CCTV baru.',cable:'Klik titik-titik jalur kabel. Klik ganda / Enter untuk selesai, Esc untuk batal.',delete:'Klik titik / jalur kabel untuk menghapus.'};
+  statusHint=hints[tool];updateStatusbar()}
+let statusHint='';function updateStatusbar(){$('#statusbar').textContent=`${Math.round(view.z*1000)/10}% · ${statusHint}`}
+function normLegend(l){l=Object.assign({},DEFLEG,l);if(l.biru==='Kamera & Bracket Terpasang')l.biru=DEFLEG.biru;return l}
+function sizeBase(){return Math.max(P.imageW,P.imageH)/72||40}
+function fontRatio(){return P.marker.font/P.marker.h||0.62}
+function syncSizeUI(){const b=sizeBase(),h=$('#setH');h.min=Math.max(4,Math.round(b*0.25));h.max=Math.round(b*4);h.step=1;h.value=P.marker.h;$('#setHn').value=P.marker.h;
+  const r=Math.round(fontRatio()*100);$('#setFont').value=r;$('#setFontV').textContent=r+'%'}
+function setMarkerH(v){const r=fontRatio();P.marker.h=Math.max(4,Math.round(v));P.marker.font=Math.max(3,Math.round(P.marker.h*r))}
+function changed(){P.legend=normLegend(P.legend);renderOverlay();renderStats();renderList();renderSel();renderSettings();renderTools();autosave()}
+
+/* ---------- view ---------- */
+let viewRaf=0,idleTimer=0,levels=null,levelGen=0;
+function applyView(){if(viewRaf)return;viewRaf=requestAnimationFrame(()=>{viewRaf=0;$('#stage').style.transform=`translate(${view.tx}px,${view.ty}px) scale(${view.z})`;
+  drawView(false);updateStatusbar();clearTimeout(idleTimer);idleTimer=setTimeout(()=>drawView(true),160)})}
+function drawView(hq){const cv=$('#viewCv'),vp=$('#viewport'),dpr=window.devicePixelRatio||1,cw=vp.clientWidth,ch=vp.clientHeight;
+  if(cv.width!==Math.round(cw*dpr)||cv.height!==Math.round(ch*dpr)){cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr)}
+  const c=cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);
+  $('#baseImg').style.visibility=levels?'hidden':'visible';if(!levels||!P.imageW)return;
+  const z=view.z*dpr,tx=view.tx*dpr,ty=view.ty*dpr,W=P.imageW,H=P.imageH;
+  c.fillStyle='#fff';c.fillRect(tx,ty,W*z,H*z);
+  const x0=Math.max(0,-tx/z),y0=Math.max(0,-ty/z),x1=Math.min(W,(cv.width-tx)/z),y1=Math.min(H,(cv.height-ty)/z);if(x1<=x0||y1<=y0)return;
+  let L=levels[0];for(const l of levels)if(l.k>=z*0.9)L=l;
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality=hq?'high':'low';
+  c.drawImage(L.bmp,x0*L.k,y0*L.k,(x1-x0)*L.k,(y1-y0)*L.k,tx+x0*z,ty+y0*z,(x1-x0)*z,(y1-y0)*z)}
+async function buildLevels(im){const gen=++levelGen;levels=null;let W=im.naturalWidth,H=im.naturalHeight;
+  try{const out=[{k:1,bmp:await createImageBitmap(im)}];let src=out[0].bmp,k=1;
+    while(Math.max(W,H)*k>1500){k/=2;const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(W*k));cv.height=Math.max(1,Math.round(H*k));
+      const c=cv.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(src,0,0,cv.width,cv.height);src=await createImageBitmap(cv);out.push({k,bmp:src});
+      if(gen!==levelGen)return}
+    if(gen!==levelGen)return;levels=out;applyView()}catch(e){console.warn('levels',e)}}
+let ovRaf=0;function scheduleOverlay(){if(!ovRaf)ovRaf=requestAnimationFrame(()=>{ovRaf=0;renderOverlay()})}
+function fit(){const vp=$('#viewport').getBoundingClientRect();if(!P.imageW)return;const z=Math.min(vp.width/P.imageW,vp.height/P.imageH)*0.96;
+  view={z,tx:(vp.width-P.imageW*z)/2,ty:(vp.height-P.imageH*z)/2};applyView();renderOverlay()}
+function zoomAt(f,cx,cy){const z=Math.min(Math.max(view.z*f,0.01),8);view.tx=cx-(cx-view.tx)*z/view.z;view.ty=cy-(cy-view.ty)*z/view.z;view.z=z;applyView()}
+function zoomTo(x,y){const vp=$('#viewport').getBoundingClientRect();const z=Math.max(view.z,Math.min(vp.width,vp.height)/(P.marker.h*12));view={z,tx:vp.width/2-x*z,ty:vp.height/2-y*z};applyView();renderOverlay()}
+function toImg(e){const r=$('#viewport').getBoundingClientRect();return[(e.clientX-r.left-view.tx)/view.z,(e.clientY-r.top-view.ty)/view.z]}
+
+/* ---------- image loading ---------- */
+function busy(t){$('#busy').classList.toggle('on',!!t);if(t)$('#busyText').textContent=t}
+function setImage(blob,name,keepPoints,noStore,skipRender){return new Promise((res,rej)=>{const url=URL.createObjectURL(blob);const im=$('#baseImg');
+  im.onload=()=>{if(imgURL)URL.revokeObjectURL(imgURL);imgURL=url;imgBlob=blob;const w=im.naturalWidth,h=im.naturalHeight;buildLevels(im);
+    if(!skipRender&&(!keepPoints||!P.imageW)){const old=P;P=defaultProject();P.title=old.title;P.prefix=old.prefix;P.legend=old.legend;
+      P.marker.h=Math.round(Math.max(w,h)/72);P.marker.font=Math.round(P.marker.h*0.62);P.cableWidth=Math.max(2,Math.round(P.marker.h*0.15));P.summary.x=Math.round(w*0.02);P.summary.y=Math.round(h*0.02);undoStack=[];redoStack=[]}
+    P.imageW=w;P.imageH=h;P.imageName=name||P.imageName;
+    $('#empty').style.display='none';if(!curId)curId=uid();if(!noStore)DB.set('img:'+curId,blob).catch(e=>console.warn('image not cached',e));
+    if(!skipRender){sel=null;fit();changed()}res()};
+  im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('Gambar tidak bisa dibuka'))};im.src=url})}
+async function openFile(file){if(!file)return;
+  if(/\.json$/i.test(file.name))return openProject(file);
+  if(file.type==='application/pdf'||/\.pdf$/i.test(file.name))return openPdf(file);
+  const keep=await askNewOrReplace();
+  busy('Memuat gambar…');try{await setImage(file,file.name,keep)}catch(e){alert(e.message)}finally{busy(false)}}
+let pdfjsLoaded=null;
+function loadPdfjs(){return pdfjsLoaded||(pdfjsLoaded=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(pdfjsLib)};s.onerror=()=>{pdfjsLoaded=null;rej(new Error('Gagal memuat pembaca PDF (cek koneksi internet)'))};document.head.appendChild(s)}))}
+async function openPdf(file){busy('Membaca PDF…');let doc;try{const lib=await loadPdfjs();doc=await lib.getDocument({data:await file.arrayBuffer()}).promise}catch(e){busy(false);return alert(e.message)}busy(false);
+  $('#pdfPages').textContent=`dari ${doc.numPages}`;$('#pdfPage').max=doc.numPages;const d=$('#dlgPdf');d.showModal();
+  $('#pdfCancel').onclick=()=>d.close();
+  $('#pdfGo').onclick=async()=>{d.close();busy('Merender PDF… (bisa beberapa detik)');try{const page=await doc.getPage(Math.min(+$('#pdfPage').value||1,doc.numPages));
+    let dpi=+$('#pdfDpi').value||600;let vp=page.getViewport({scale:dpi/72});const lim=limits(vp.width,vp.height);if(!lim.ok){const k=Math.sqrt(lim.maxArea/(vp.width*vp.height))*0.98;vp=page.getViewport({scale:dpi/72*Math.min(k,32000/Math.max(vp.width,vp.height))})}
+    const cv=document.createElement('canvas');cv.width=Math.floor(vp.width);cv.height=Math.floor(vp.height);const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+    await page.render({canvasContext:ctx,viewport:vp}).promise;const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.95));cv.width=cv.height=0;if(!blob)throw new Error('Halaman terlalu besar untuk dirender');
+    const keep=await askNewOrReplace();await setImage(blob,file.name.replace(/\.pdf$/i,'')+'.jpg',keep)}catch(e){alert(e.message)}finally{busy(false)}}}
+
+/* ---------- project files ---------- */
+function blobToDataURL(b){return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}
+async function saveProject(){if(!P.imageW)return alert('Belum ada layout.');busy('Menyimpan proyek…');
+  const data=Object.assign({},P,{image:imgBlob?await blobToDataURL(imgBlob):null});download(new Blob([JSON.stringify(data)],{type:'application/json'}),baseName()+'.cctv.json');busy(false)}
+async function openProject(file){busy('Membuka proyek…');try{const d=JSON.parse(await file.text());if(!Array.isArray(d.points))throw new Error('File proyek tidak valid');
+  const img=d.image;delete d.image;const np=mergeProject(d);
+  if(img){await startNewEntry();const blob=await (await fetch(img)).blob();P=np;await setImage(blob,np.imageName,true,false,true)}
+  else{if(!P.imageW){alert('File proyek ini tidak berisi gambar. Buka layout dulu, lalu buka proyek lagi.');return}const w=P.imageW,h=P.imageH;P=np;P.imageW=w;P.imageH=h}
+  undoStack=[];redoStack=[];sel=null;fit();changed()}catch(e){alert('Gagal membuka proyek: '+e.message)}finally{busy(false)}}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+function baseName(){return (P.imageName||'layout').replace(/\.[^.]+$/,'').replace(/[^\w\- ]+/g,'_')}
+function exportCsv(){const rows=[['No','Label','Status','Keterangan status','Catatan','X','Y']];
+  const pts=P.points.slice().sort((a,b)=>{const x=sortKey(a.label),y=sortKey(b.label);return x[0]<y[0]?-1:x[0]>y[0]?1:x[1]-y[1]});
+  pts.forEach((p,i)=>rows.push([i+1,p.label,SNAME[p.status]||p.status,P.legend[p.status]||'',p.note||'',Math.round(p.x),Math.round(p.y)]));
+  if(P.cables.length){rows.push([]);rows.push(['No','Jalur kabel','Status','Keterangan status','Catatan','Jumlah titik belok','']);P.cables.forEach((c,i)=>rows.push([i+1,c.label,SNAME[c.status]||c.status,P.legend[c.status]||'',c.note||'',c.pts.length,'']))}
+  const c=counts(),cum=cumCounts(c),n=P.points.length||1;
+  rows.push([]);
+  rows.push(['','STATUS / JENIS PEKERJAAN','Target','Selesai','Sisa','Progress %','Jumlah penanda warna']);
+  STATUSES.forEach(k=>{const v=rowVals(k,c,cum);
+    rows.push(['',`${SNAME[k]} - ${P.legend[k]}`,v.target,k==='merah'?'-':v.done,v.rem,v.pct.toFixed(1)+'%',c[k]]);});
+  rows.push(['','TOTAL TITIK',P.points.length]);
+  const csv='sep=;\r\n'+rows.map(r=>r.map(v=>{v=String(v??'');return /[\r;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n');
+  download(new Blob([csv],{type:'text/csv'}),baseName()+'_rekap.csv')}
+
+/* ---------- export JPG ---------- */
+const PAPERS={A4:[297,210],A3:[420,297],A2:[594,420],A1:[841,594],A0:[1189,841]};
+function limits(w,h){const maxSide=32767,maxArea=268435456;return{ok:w<=maxSide&&h<=maxSide&&w*h<=maxArea,maxArea}}
+function exportDims(){const sz=$('#exSize').value,dpi=Math.max(150,+$('#exDpi').value||600);const land=P.imageW>=P.imageH;
+  if(sz==='orig'){return{outW:P.imageW,outH:P.imageH,dx:0,dy:0,dw:P.imageW,dh:P.imageH,dpi,mm:[P.imageW/dpi*25.4,P.imageH/dpi*25.4]}}
+  let[a,b]=PAPERS[sz];if(!land)[a,b]=[b,a];const outW=Math.round(a/25.4*dpi),outH=Math.round(b/25.4*dpi);const k=Math.min(outW/P.imageW,outH/P.imageH);
+  const dw=Math.round(P.imageW*k),dh=Math.round(P.imageH*k);return{outW,outH,dx:Math.round((outW-dw)/2),dy:Math.round((outH-dh)/2),dw,dh,dpi,mm:[a,b],k}}
+function updateExInfo(){const d=exportDims();const l=limits(d.outW,d.outH);const mp=(d.outW*d.outH/1e6).toFixed(0);
+  let t=`Output: <b>${d.outW} × ${d.outH} px</b> (${mp} MP) · cetak ${d.mm[0].toFixed(0)} × ${d.mm[1].toFixed(0)} mm @ ${d.dpi} DPI.`;
+  if(d.k&&d.k>1.05)t+=`<br>Gambar layout diperbesar ${d.k.toFixed(2)}×; titik, teks, dan rekap tetap tajam (digambar ulang sebagai vektor). Untuk garis layout yang lebih tajam, buka layout dari PDF.`;
+  if(!l.ok)t+=`<br><span class="err">Terlalu besar untuk browser (maks ±268 MP / 32767 px per sisi). Pilih ukuran kertas lebih kecil atau turunkan DPI.</span>`;
+  $('#exInfo').innerHTML=t;$('#exGo').disabled=!l.ok}
+function openExport(){if(!P.imageW)return alert('Belum ada layout.');const s=$('#exSize');
+  const o=[['orig',`Resolusi asli gambar (${P.imageW} × ${P.imageH} px)`]].concat(Object.keys(PAPERS).map(k=>[k,`Kertas ${k} (${P.imageW>=P.imageH?'landscape':'portrait'})`]));
+  const prev=s.value;s.innerHTML=o.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');s.value=prev||'A3';if(!s.value)s.value='A3';
+  const d=new Date(),pad=n=>String(n).padStart(2,'0');$('#exName').value=`${baseName()}_progress_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;updateExInfo();$('#dlgExport').showModal()}
+async function setJpegDpi(blob,dpi){const buf=new Uint8Array(await blob.arrayBuffer());
+  if(buf[2]===0xFF&&buf[3]===0xE0&&buf[6]===0x4A&&buf[7]===0x46&&buf[8]===0x49&&buf[9]===0x46&&buf[10]===0){buf[13]=1;buf[14]=dpi>>8;buf[15]=dpi&255;buf[16]=dpi>>8;buf[17]=dpi&255;return new Blob([buf],{type:'image/jpeg'})}
+  const app0=new Uint8Array([0xFF,0xE0,0,16,0x4A,0x46,0x49,0x46,0,1,1,1,dpi>>8,dpi&255,dpi>>8,dpi&255,0,0]);const out=new Uint8Array(buf.length+18);out.set(buf.subarray(0,2));out.set(app0,2);out.set(buf.subarray(2),20);return new Blob([out],{type:'image/jpeg'})}
+function loadImg(url){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Gagal merender overlay'));i.src=url})}
+async function doExport(){const d=exportDims(),q=Math.min(100,Math.max(80,+$('#exQ').value||95))/100;$('#dlgExport').close();busy(`Membuat JPG ${d.outW} × ${d.outH} px…`);
+  await new Promise(r=>setTimeout(r,50));let cv;
+  try{cv=document.createElement('canvas');cv.width=d.outW;cv.height=d.outH;const ctx=cv.getContext('2d');if(!ctx)throw new Error('Memori browser tidak cukup');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,d.outW,d.outH);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    ctx.drawImage($('#baseImg'),d.dx,d.dy,d.dw,d.dh);
+    const svgUrl=URL.createObjectURL(new Blob([overlaySVG({outW:d.dw,outH:d.dh})],{type:'image/svg+xml'}));const ov=await loadImg(svgUrl);ctx.drawImage(ov,d.dx,d.dy,d.dw,d.dh);URL.revokeObjectURL(svgUrl);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(!blob)throw new Error('Gagal membuat JPG (memori tidak cukup). Coba ukuran lebih kecil.');
+    download(await setJpegDpi(blob,d.dpi),($('#exName').value||'export').replace(/\.jpe?g$/i,'')+'.jpg')}
+  catch(e){alert(e.message)}finally{if(cv)cv.width=cv.height=0;busy(false)}}
+
+/* ---------- auto detect ---------- */
+const DETECT={merah:(r,g,b)=>r>190&&g<90&&b>30&&b<160,oranye:(r,g,b)=>r>200&&g>=90&&g<=175&&b<60,kuning:(r,g,b)=>r>170&&g>180&&b<100&&g-b>110,hijau:(r,g,b)=>g>180&&r<170&&b<130&&g-r>60,biru:(r,g,b)=>b>170&&r<90&&g>90&&g<190,ungu:(r,g,b)=>r>100&&r<190&&g<80&&b>130};
+let tessLoaded=null;
+function loadTesseract(){return tessLoaded||(tessLoaded=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=()=>res(window.Tesseract);s.onerror=()=>{tessLoaded=null;rej(new Error('OCR tidak bisa dimuat'))};document.head.appendChild(s)}))}
+function median(a){const b=a.slice().sort((x,y)=>x-y);return b.length?b[b.length>>1]:0}
+function findBlobs(){const im=$('#baseImg'),W=P.imageW,H=P.imageH,s=Math.max(1,Math.max(W,H)/3000),dw=Math.round(W/s),dh=Math.round(H/s);
+  const cv=document.createElement('canvas');cv.width=dw;cv.height=dh;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,dw,dh);const d=ctx.getImageData(0,0,dw,dh).data;cv.width=cv.height=0;
+  const keys=Object.keys(DETECT),cls=new Uint8Array(dw*dh);
+  for(let i=0,j=0;i<cls.length;i++,j+=4){const r=d[j],g=d[j+1],b=d[j+2];for(let k=0;k<keys.length;k++)if(DETECT[keys[k]](r,g,b)){cls[i]=k+1;break}}
+  const GAP=2,lab=new Int32Array(dw*dh),stack=new Int32Array(dw*dh),blobs=[];
+  for(let i=0;i<cls.length;i++){if(!cls[i]||lab[i])continue;const c=cls[i],id=blobs.length+1;let sp=0,n=0,x0=1e9,x1=-1,y0=1e9,y1=-1;stack[sp++]=i;lab[i]=id;
+    while(sp){const p=stack[--sp],x=p%dw,y=(p-x)/dw;n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(let oy=-GAP;oy<=GAP;oy++){const yy=y+oy;if(yy<0||yy>=dh)continue;for(let ox=-GAP;ox<=GAP;ox++){const xx=x+ox;if(xx<0||xx>=dw)continue;const q=yy*dw+xx;if(cls[q]===c&&!lab[q]){lab[q]=id;stack[sp++]=q}}}}
+    blobs.push({id,status:keys[c-1],n,x0,x1,y0,y1,w:x1-x0+1,h:y1-y0+1})}
+  let cand=blobs.filter(b=>b.n>=60&&b.w>=8&&b.h>=6&&b.n/(b.w*b.h)>=0.35&&b.w/b.h>=1.05&&b.w/b.h<=3.6);
+  const Hm=median(cand.filter(b=>b.w/b.h>=1.2&&b.w/b.h<=2).map(b=>b.h));if(!Hm)return{pills:[],H:0};
+  const Nm=median(cand.filter(b=>b.h>=Hm*.8&&b.h<=Hm*1.25&&b.w/b.h<=2).map(b=>b.n));const pills=[];
+  cand.forEach(b=>{if(b.h<Hm*.65||b.h>Hm*1.6)return;const wide=b.w/b.h>2.15;if(!wide&&b.n>Nm*1.6)return;
+    const parts=wide?Math.max(2,Math.round(b.w/(Hm*1.6))):1,sw=b.w/parts;
+    for(let k=0;k<parts;k++){const xa=Math.round(b.x0+k*sw),xb=Math.round(b.x0+(k+1)*sw)-1;let ya=1e9,yb=-1;
+      for(let y=b.y0;y<=b.y1;y++)for(let x=xa;x<=xb;x++)if(lab[y*dw+x]===b.id){if(y<ya)ya=y;if(y>yb)yb=y}
+      if(yb<0)continue;if(parts>1){ya=Math.max(ya,yb-Math.round(Hm*1.05))}
+      pills.push({status:b.status,x:xa*s,y:ya*s,w:(xb-xa+1)*s,h:(yb-ya+1)*s})}});
+  return{pills,H:Hm*s}}
+function pillCrop(p){const im=$('#baseImg'),k=Math.min(1,180/p.h),pad=0;const sx=Math.max(0,p.x-pad),sy=Math.max(0,p.y-pad),sw=Math.min(P.imageW-sx,p.w+pad*2),sh=Math.min(P.imageH-sy,p.h+pad*2);
+  const w=Math.max(1,Math.round(sw*k)),h=Math.max(1,Math.round(sh*k));const cv=document.createElement('canvas');cv.width=w;cv.height=h;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,sx,sy,sw,sh,0,0,w,h);
+  const d=ctx.getImageData(0,0,w,h).data;let fr=0,fg=0,fb=0,fn=0;for(let j=0;j<d.length;j+=4){const mx=Math.max(d[j],d[j+1],d[j+2]),mn=Math.min(d[j],d[j+1],d[j+2]);if(mx-mn>80){fr+=d[j];fg+=d[j+1];fb+=d[j+2];fn++}}
+  const fs=fn?(fr+fg+fb)/fn:400,dark=new Uint8Array(w*h),white=new Uint8Array(w*h);let nd=0,nw=0;const cx=w/2,cy=h/2;
+  for(let i=0,j=0;i<w*h;i++,j+=4){const r=d[j],g=d[j+1],b=d[j+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);const x=i%w,y=(i-x)/w;
+    const R0=h*.47,ddx=Math.max(0,Math.abs(x-cx)-Math.max(0,w/2-h/2));if(ddx*ddx+(y-cy)*(y-cy)>R0*R0)continue;
+    if(r+g+b<fs*.62&&mx-mn>45){dark[i]=1;nd++}
+    if(mn>200){white[i]=1;nw++}}
+  const m=nw>nd?white:dark;const lab=new Int32Array(w*h),keep=new Uint8Array(w*h),st=new Int32Array(w*h);let id=0;
+  for(let i=0;i<m.length;i++){if(!m[i]||lab[i])continue;id++;let sp=0,y0=1e9,y1=-1;const px=[];st[sp++]=i;lab[i]=id;
+    while(sp){const p=st[--sp],x=p%w,y=(p-x)/w;px.push(p);if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&m[p-1]&&!lab[p-1]){lab[p-1]=id;st[sp++]=p-1}if(x<w-1&&m[p+1]&&!lab[p+1]){lab[p+1]=id;st[sp++]=p+1}if(y>0&&m[p-w]&&!lab[p-w]){lab[p-w]=id;st[sp++]=p-w}if(y<h-1&&m[p+w]&&!lab[p+w]){lab[p+w]=id;st[sp++]=p+w}}
+    const hh=y1-y0+1;if(hh>h*.28||(hh>h*.04&&hh<h*.16&&px.length>h*.6))px.forEach(p=>keep[p]=1)}
+  const P2=40,out=document.createElement('canvas');out.width=w+P2*2;out.height=h+P2*2;const oc=out.getContext('2d');oc.fillStyle='#fff';oc.fillRect(0,0,out.width,out.height);
+  const od=oc.getImageData(P2,P2,w,h);for(let i=0;i<w*h;i++){const v=keep[i]?0:255;od.data[i*4]=od.data[i*4+1]=od.data[i*4+2]=v;od.data[i*4+3]=255}oc.putImageData(od,P2,P2);cv.width=cv.height=0;return out}
+function cleanLabel(t){t=(t||'').toUpperCase().replace(/[^A-Z0-9-]/g,'');let m=t.match(/^([A-Z]{1,3})-?(\d{1,4})$/);if(m)return{prefix:m[1],num:m[2]};m=t.match(/^[0-9]?-(\d{1,4})$/);if(m)return{prefix:null,num:m[1]};return null}
+async function autoDetect(){if(!P.imageW)return alert('Buka layout dulu.');
+  if(!confirm('Deteksi otomatis akan mencari penanda berwarna (merah/kuning/hijau/oranye/ungu/biru) di gambar layout, lalu membaca labelnya dengan OCR (butuh internet).\n\nTitik yang sudah ada di posisi yang sama akan diperbarui statusnya. Lanjut?'))return;
+  busy('Mencari penanda berwarna…');await new Promise(r=>setTimeout(r,50));let res;try{res=findBlobs()}catch(e){busy(false);return alert('Gagal mendeteksi: '+e.message)}
+  const pills=res.pills;if(!pills.length){busy(false);return alert('Tidak ditemukan penanda berwarna di gambar ini.')}
+  let texts=pills.map(()=>'');
+  try{busy('Memuat OCR…');const T=await loadTesseract();const sched=T.createScheduler();const nw=Math.min(3,navigator.hardwareConcurrency||2);
+    for(let i=0;i<nw;i++){const wk=await T.createWorker('eng',1);await wk.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789',tessedit_pageseg_mode:'7'});sched.addWorker(wk)}
+    let done=0;texts=await Promise.all(pills.map(p=>sched.addJob('recognize',pillCrop(p)).then(r=>{busy(`Membaca label ${++done} / ${pills.length}…`);return r.data.text.trim()})));await sched.terminate()}
+  catch(e){console.warn(e);alert('OCR tidak tersedia ('+e.message+'). Titik tetap ditambahkan dengan label "?".')}
+  const parsed=texts.map(cleanLabel),pc={};parsed.forEach(x=>{if(x&&x.prefix)pc[x.prefix]=(pc[x.prefix]||0)+1});const mainPrefix=Object.keys(pc).sort((a,b)=>pc[b]-pc[a])[0]||P.prefix.replace(/-$/,'');
+  commit();const first=!P.points.length;if(first){P.marker.h=Math.round(res.H*1.03);P.marker.font=Math.round(P.marker.h*.62);P.cableWidth=Math.max(2,Math.round(P.marker.h*.15));P.prefix=mainPrefix+'-'}
+  let added=0,updated=0,unread=0;const seen={};
+  pills.forEach((p,i)=>{const cx=Math.round(p.x+p.w/2),cy=Math.round(p.y+p.h/2),x=parsed[i];let label;
+    if(x)label=(x.prefix||mainPrefix)+'-'+x.num;else label='?'+(++unread);
+    while(seen[label])label=label+'?';seen[label]=1;
+    const ex=P.points.find(q=>Math.hypot(q.x-cx,q.y-cy)<res.H*.6);
+    if(ex){if(ex.status!==p.status){ex.status=p.status;updated++}}else{P.points.push({id:uid(),label,x:cx,y:cy,status:p.status,note:''});added++}});
+  busy(false);changed();
+  if(unread||Object.keys(seen).some(k=>k.endsWith('?'))){$('#q').value='?';renderList()}
+  alert(`Terdeteksi ${pills.length} penanda: ${added} titik baru, ${updated} status diperbarui.`+(unread?`\n${unread} label tidak terbaca (diberi label "?"). Daftar titik sudah difilter "?" — klik untuk zoom, lalu perbaiki labelnya di mode Pilih / geser.`:'')+'\n\nCek hasilnya; gunakan Undo (Ctrl+Z) bila ingin membatalkan.')}
+
+/* ---------- editing ---------- */
+function deleteItem(type,id){commit();if(type==='point')P.points=P.points.filter(p=>p.id!==id);else P.cables=P.cables.filter(c=>c.id!==id);if(sel&&sel.id===id)sel=null;changed()}
+function finishCable(){if(draft){const pts=draft.filter((q,i)=>i===0||Math.hypot(q[0]-draft[i-1][0],q[1]-draft[i-1][1])>P.cableWidth);
+  if(pts.length>=2){commit();const c={id:uid(),label:'Kabel '+(P.cables.length+1),status:brush,note:'',pts:pts.map(q=>q.map(Math.round))};P.cables.push(c);sel={type:'cable',id:c.id}}}
+  draft=null;hover=null;changed()}
+function hitTarget(e){const t=e.target.closest&&e.target.closest('[data-type]');return t?{type:t.dataset.type,id:t.dataset.id}:null}
+
+let ptr=null;
+const vpEl=$('#viewport');
+vpEl.addEventListener('pointerdown',e=>{if(!P.imageW||e.button>1)return;vpEl.setPointerCapture(e.pointerId);
+  const hit=hitTarget(e);ptr={x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty,hit,moved:false,mode:null,start:toImg(e)};
+  if(e.button===1){ptr.mode='pan';return}
+  if(hit&&hit.type==='summary'&&tool!=='cable'){ptr.mode='drag';ptr.orig=[P.summary.x,P.summary.y];return}
+  if(tool==='select'&&hit){if(hit.type==='point'){const p=P.points.find(p=>p.id===hit.id);ptr.mode='drag';ptr.orig=[p.x,p.y];sel=hit}else if(hit.type==='summary'){ptr.mode='drag';ptr.orig=[P.summary.x,P.summary.y]}else{sel=hit;ptr.mode='pan'}changed()}
+  else ptr.mode='pan'});
+vpEl.addEventListener('pointermove',e=>{if(!P.imageW)return;const pt=toImg(e);
+  if(tool==='cable'&&draft){hover=pt;scheduleOverlay()}
+  if(!ptr)return;const dx=e.clientX-ptr.x,dy=e.clientY-ptr.y;if(!ptr.moved&&Math.hypot(dx,dy)<4)return;
+  if(!ptr.moved&&ptr.mode==='drag')commit();ptr.moved=true;
+  if(ptr.mode==='pan'){vpEl.classList.add('pan');view.tx=ptr.tx+dx;view.ty=ptr.ty+dy;applyView()}
+  else if(ptr.mode==='drag'){const nx=ptr.orig[0]+(pt[0]-ptr.start[0]),ny=ptr.orig[1]+(pt[1]-ptr.start[1]);
+    if(ptr.hit.type==='point'){const p=P.points.find(p=>p.id===ptr.hit.id);p.x=Math.round(nx);p.y=Math.round(ny)}else{P.summary.x=Math.round(nx);P.summary.y=Math.round(ny)}scheduleOverlay()}});
+vpEl.addEventListener('pointerup',e=>{if(!ptr)return;const p=ptr;ptr=null;vpEl.classList.remove('pan');
+  if(p.moved){if(p.mode==='drag')changed();else renderOverlay();return}
+  const hit=p.hit,pt=p.start;
+  if(tool==='status'&&hit&&hit.type!=='summary'){const it=hit.type==='point'?P.points.find(x=>x.id===hit.id):P.cables.find(x=>x.id===hit.id);if(it&&it.status!==brush){commit();it.status=brush;changed()}}
+  else if(tool==='select'){if(!hit){sel=null;changed()}}
+  else if(tool==='add'){if(hit&&hit.type==='point'){sel=hit;changed();return}commit();const np={id:uid(),label:nextLabel(),x:Math.round(pt[0]),y:Math.round(pt[1]),status:brush,note:''};P.points.push(np);sel={type:'point',id:np.id};changed()}
+  else if(tool==='cable'){(draft=draft||[]).push(pt.map(Math.round));renderOverlay()}
+  else if(tool==='delete'&&hit&&hit.type!=='summary'){deleteItem(hit.type,hit.id)}});
+vpEl.addEventListener('pointercancel',()=>{ptr=null;vpEl.classList.remove('pan')});
+vpEl.addEventListener('dblclick',e=>{if(tool==='cable')finishCable()});
+vpEl.addEventListener('wheel',e=>{if(!P.imageW)return;e.preventDefault();const r=vpEl.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+vpEl.addEventListener('dragover',e=>e.preventDefault());
+vpEl.addEventListener('drop',e=>{e.preventDefault();openFile(e.dataTransfer.files[0])});
+
+function setTool(t){if(tool==='cable'&&t!=='cable')finishCable();tool=t;renderTools()}
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))return;const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
+  if((e.ctrlKey||e.metaKey)&&k==='s'){e.preventDefault();saveProject();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(k==='escape'){if(draft){draft=null;hover=null;renderOverlay()}else{sel=null;changed()}}
+  else if(k==='enter'&&draft)finishCable();
+  else if(k==='['||k===']'){commit();setMarkerH(P.marker.h*(k===']'?1.1:1/1.1));changed()}
+  else if((k==='delete'||k==='backspace')&&sel)deleteItem(sel.type,sel.id);
+  else if(KEYS[k]){const s=KEYS[k];if(sel){const it=sel.type==='point'?P.points.find(x=>x.id===sel.id):P.cables.find(x=>x.id===sel.id);if(it){commit();it.status=s}}brush=s;changed()}
+  else if(k==='s')setTool('status');else if(k==='v')setTool('select');else if(k==='a')setTool('add');else if(k==='k')setTool('cable');else if(k==='d')setTool('delete');
+  else if(k==='+'||k==='='){const r=vpEl.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)}
+  else if(k==='-'){const r=vpEl.getBoundingClientRect();zoomAt(0.8,r.width/2,r.height/2)}
+  else if(k==='0')fit()});
+
+/* ---------- wiring ---------- */
+document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+$('#brush').onclick=e=>{const b=e.target.closest('[data-brush]');if(b){brush=b.dataset.brush;if(tool!=='add'&&tool!=='cable')setTool('status');else renderTools()}};
+$('#btnOpenImg').onclick=()=>$('#fileImg').click();$('#fileImg').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
+$('#btnOpenProj').onclick=()=>$('#fileProj').click();$('#fileProj').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f)};
+$('#btnSaveProj').onclick=saveProject;$('#btnDetect').onclick=autoDetect;$('#btnUndo').onclick=undo;$('#btnRedo').onclick=redo;
+$('#btnCsv').onclick=()=>P.points.length?exportCsv():alert('Belum ada titik.');
+$('#btnExport').onclick=openExport;$('#exCancel').onclick=()=>$('#dlgExport').close();$('#exGo').onclick=doExport;
+['#exSize','#exDpi'].forEach(s=>$(s).oninput=updateExInfo);
+$('#zIn').onclick=()=>{const r=vpEl.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};$('#zOut').onclick=()=>{const r=vpEl.getBoundingClientRect();zoomAt(0.8,r.width/2,r.height/2)};$('#zFit').onclick=fit;
+$('#q').oninput=renderList;$('#fStatus').innerHTML+=statusOpts('').replace(' selected','');$('#fStatus').onchange=renderList;
+$('#bulk').innerHTML+=statusOpts('').replace(' selected','');$('#bulk').onchange=e=>{const v=e.target.value;e.target.value='';if(!v)return;const items=filtered();if(!items.length)return;
+  if(!confirm(`Ubah status ${items.length} titik yang tampil menjadi ${SNAME[v]}?`))return;commit();items.forEach(p=>p.status=v);changed()};
+$('#list').onclick=e=>{if(e.target.tagName==='SELECT')return;const it=e.target.closest('.it');if(!it)return;const p=P.points.find(p=>p.id===it.dataset.id);sel={type:'point',id:p.id};zoomTo(p.x,p.y);changed()};
+$('#list').onchange=e=>{if(e.target.tagName!=='SELECT')return;const p=P.points.find(p=>p.id===e.target.dataset.id);commit();p.status=e.target.value;changed()};
+const bindSet=(id,fn)=>$(id).onchange=e=>{commit();fn(e.target.value);changed()};
+bindSet('#setTitle',v=>P.title=v);bindSet('#setPrefix',v=>P.prefix=v);const liveSet=(id,fn)=>{let started=false;const el=$(id);el.oninput=e=>{if(!started){commit();started=true}fn(e.target.value);renderOverlay();syncSizeUI();$('#setSumScaleV').textContent=Math.round(P.summary.scale*100)+'%'};el.onchange=()=>{started=false;changed()}};
+liveSet('#setH',v=>setMarkerH(+v));liveSet('#setFont',v=>P.marker.font=Math.max(3,Math.round(P.marker.h*v/100)));
+bindSet('#setHn',v=>setMarkerH(+v||P.marker.h));
+document.querySelectorAll('.sumPos').forEach(b=>b.onclick=()=>{if(!P.imageW)return;commit();const{W,H}=summaryBox(),m=Math.round(Math.min(P.imageW,P.imageH)*0.02),pos=b.dataset.pos;
+  P.summary.x=Math.round(pos[1]==='l'?m:P.imageW-W-m);P.summary.y=Math.round(pos[0]==='t'?m:P.imageH-H-m);P.summary.show=true;changed()});
+bindSet('#setCable',v=>P.cableWidth=Math.max(1,+v||P.cableWidth));bindSet('#lgBiru',v=>P.legend.biru=v);bindSet('#lgUngu',v=>P.legend.ungu=v);bindSet('#lgOranye',v=>P.legend.oranye=v);bindSet('#lgHijau',v=>P.legend.hijau=v);bindSet('#lgKuning',v=>P.legend.kuning=v);bindSet('#lgMerah',v=>P.legend.merah=v);
+bindSet('#setSummary',v=>P.summary.show=v==='1');liveSet('#setSumScale',v=>P.summary.scale=Math.min(5,Math.max(0.3,+v||1)));
+$('#btnDemo').onclick=async()=>{busy('Memuat contoh Zona D (±19 MB)…');try{const [img,proj]=await Promise.all([fetch('presets/zona-d.jpg').then(r=>{if(!r.ok)throw new Error('Contoh tidak tersedia');return r.blob()}),fetch('presets/zona-d.json').then(r=>r.json())]);
+  await startNewEntry();P=mergeProject(proj);await setImage(img,proj.imageName,true,false,true);undoStack=[];redoStack=[];sel=null;fit();changed()}catch(e){alert(e.message)}finally{busy(false)}};
+window.addEventListener('resize',()=>{if(P.imageW)applyView()});
+$('#gallery').onclick=async e=>{const it=e.target.closest('.g');if(!it)return;const id=it.dataset.id,act=e.target.dataset.act,en=gIndex.find(x=>x.id===id);
+  if(act==='ren'){const v=prompt('Nama gambar:',en.name);if(!v||!v.trim())return;if(id===curId){P.sheetName=v.trim();await saveNow()}else{const d=JSON.parse(await DB.get('proj:'+id));d.sheetName=v.trim();await DB.set('proj:'+id,JSON.stringify(d));en.name=v.trim();await DB.set('index',gIndex);renderGallery()}return}
+  if(act==='del'){if(!confirm(`Hapus "${en.name}" dari daftar?\nData titik dan gambar ini akan hilang dari browser (simpan proyek ke file dulu bila perlu).`))return;
+    clearTimeout(saveTimer);saveTimer=null;gIndex=gIndex.filter(x=>x.id!==id);await DB.set('index',gIndex);await DB.del('proj:'+id);await DB.del('img:'+id);
+    if(id===curId){curId=null;if(gIndex.length)await loadEntry(gIndex[0].id);else resetEmpty()}renderGallery();return}
+  if(id!==curId)await loadEntry(id)};
+
+(async()=>{renderTools();renderStats();renderList();renderSettings();
+  try{await DB.open();gIndex=await DB.get('index')||[];
+    if(!gIndex.length){const [proj,img]=await Promise.all([DB.get('project'),DB.get('image')]);
+      if(proj&&img){const id=uid(),d=JSON.parse(proj),n=d.points.length,c=d.points.filter(p=>p.status==='biru').length;await DB.set('proj:'+id,proj);await DB.set('img:'+id,img);
+        gIndex=[{id,name:(d.imageName||'Gambar').replace(/\.[^.]+$/,''),n,cam:n?c/n:0,t:Date.now()}];await DB.set('index',gIndex);await DB.set('current',id);await DB.del('project');await DB.del('image')}}
+    renderGallery();const cur=await DB.get('current');const id=gIndex.find(e=>e.id===cur)?cur:gIndex[0]&&gIndex[0].id;if(id){busy(false);await loadEntry(id)}}
+  catch(e){console.warn(e)}finally{busy(false)}})();
+</script>
+</body>
+</html>
